@@ -1926,8 +1926,9 @@ func MaskJSON(body []byte, o Options) ([]byte, int) {
 	}
 	total := 0
 	var seen []seenValue
+	basePut := o.put()
 	put := func(kind, v string) string {
-		p := o.put()(kind, v)
+		p := basePut(kind, v)
 		seen = append(seen, seenValue{v, p, kind})
 		return p
 	}

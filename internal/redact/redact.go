@@ -1042,10 +1042,13 @@ func makeRoom() {
 // put is how o sends a value: as its placeholder, or as a made-up key of
 // its form (Shape).
 func (o Options) put() func(kind, v string) string {
+	var base func(kind, v string) string
 	if o.Shape {
-		return standIn(o.shaped)
+		base = standIn(o.shaped)
+	} else {
+		base = standIn(placeholder)
 	}
-	return standIn(placeholder)
+	return withWordStandIns(o, base)
 }
 
 // ---- masking --------------------------------------------------------------------
@@ -1387,7 +1390,13 @@ func Preview(s string, o Options) string {
 		}
 	}
 	tagOrShape := put
+	wa := buildWordAliases(o)
 	put = func(kind, v string) string {
+		if kind == "TERM" {
+			if alias, ok := wa.lookup(v); ok {
+				return alias
+			}
+		}
 		if kind == "USERNAME" {
 			return standInOf(v) // a user name's made-up name (shape.go)
 		}
@@ -1427,14 +1436,17 @@ func mask(raw string, o Options, put func(kind, v string) string, escaped bool) 
 	}
 	var found []span
 	sASCIIChecked, sASCII := false, false
-	for _, w := range o.Words {
-		if w = strings.TrimSpace(w); len(w) < 2 {
+	for _, rawW := range o.Words {
+		w, alias := parseWordEntry(rawW)
+		if len(w) < 2 {
 			continue
 		}
 		// a date is matched as that date, however it is written (dateword.go)
-		if spans, ok := dateSpans(s, w); ok {
-			found = append(found, spans...)
-			continue
+		if alias == "" {
+			if spans, ok := dateSpans(s, w); ok {
+				found = append(found, spans...)
+				continue
+			}
 		}
 		// next finds w at or after i; one inside a longer word, where the
 		// user asked for whole words, is passed over a letter at a time, so
@@ -2509,7 +2521,7 @@ func restoreNoting(s string, escaped bool, put map[string]int, unresolved *int, 
 	var shaped []putBack
 	if note && len(shapes) > 0 {
 		got := map[string]int{}
-		s = restoreShapes(s, got)
+		s = restoreShapesEscaped(s, escaped, got)
 		for f, n := range got {
 			if put != nil {
 				put[f] += n
@@ -2517,7 +2529,7 @@ func restoreNoting(s string, escaped bool, put map[string]int, unresolved *int, 
 		}
 		shaped = shapeBacks(s, got)
 	} else {
-		s = restoreShapes(s, put)
+		s = restoreShapesEscaped(s, escaped, put)
 	}
 	if !strings.Contains(s, "_") {
 		return s, shaped

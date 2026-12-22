@@ -232,41 +232,57 @@ func shapedWith(shape func(string, string) (string, bool), kind, v string) strin
 // (canonical). A key's made-up form is put back only as written: a key's
 // case is part of it.
 func restoreShapes(s string, put map[string]int) string {
+	return restoreShapesEscaped(s, false, put)
+}
+
+func restoreShapesEscaped(s string, escaped bool, put map[string]int) string {
 	if len(shapes) == 0 || len(s) == 0 {
 		return s
 	}
+	replVal := func(f string) string {
+		v := values[f]
+		if escaped {
+			return jsonEscape(v)
+		}
+		return v
+	}
 	// Pass 1: apply non-foldable exact replacements before computing lowerASCII
 	// so case-sensitive keys never force repeated full-string lowercasing.
+	// Matched stand-ins are applied longest-first so prefix-overlapping aliases
+	// (e.g. "kestrel.dev" and "kestrel") restore deterministically.
 	hasFold := false
 	var firstF string
-	var pairs []string
+	var matched []string
 	for f, kind := range shapes {
 		if foldStandIn(kind) {
 			hasFold = true
 			continue
 		}
-		if put != nil {
-			n := strings.Count(s, f)
-			if n == 0 {
-				continue
-			}
-			put[f] += n
-		} else if !strings.Contains(s, f) {
+		if !strings.Contains(s, f) {
 			continue
 		}
 		if firstF == "" {
 			firstF = f
 		} else {
-			if pairs == nil {
-				pairs = []string{firstF, values[firstF]}
+			if matched == nil {
+				matched = []string{firstF}
 			}
-			pairs = append(pairs, f, values[f])
+			matched = append(matched, f)
 		}
 	}
-	if pairs != nil {
-		s = strings.NewReplacer(pairs...).Replace(s)
+	if matched != nil {
+		slices.SortFunc(matched, func(a, b string) int {
+			if len(a) != len(b) {
+				return len(b) - len(a)
+			}
+			return strings.Compare(a, b)
+		})
+		s = replaceSortedExact(s, matched, replVal, put)
 	} else if firstF != "" {
-		s = strings.ReplaceAll(s, firstF, values[firstF])
+		if put != nil {
+			put[firstF] += strings.Count(s, firstF)
+		}
+		s = strings.ReplaceAll(s, firstF, replVal(firstF))
 	}
 	if !hasFold {
 		return s
@@ -288,11 +304,57 @@ func restoreShapes(s string, put map[string]int) string {
 		if kind != "IP" {
 			whole = nil
 		}
-		if out := replaceStandIn(s, lower, f, values[f], put, whole); out != s {
+		if out := replaceStandIn(s, lower, f, replVal(f), put, whole); out != s {
 			s, stale = out, true
 		}
 	}
 	return s
+}
+
+// replaceSortedExact replaces non-overlapping occurrences of keys (sorted by
+// descending length) in s from left to right, picking the longest key at each
+// earliest match position and recording exact per-key counts in put.
+func replaceSortedExact(s string, keys []string, replVal func(string) string, put map[string]int) string {
+	nextPos := make([]int, len(keys))
+	for i, k := range keys {
+		nextPos[i] = strings.Index(s, k)
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	pos := 0
+	for {
+		bestIdx, bestPos := -1, -1
+		for i, k := range keys {
+			p := nextPos[i]
+			if p >= 0 && p < pos {
+				j := strings.Index(s[pos:], k)
+				if j < 0 {
+					p = -1
+				} else {
+					p = pos + j
+				}
+				nextPos[i] = p
+			}
+			if p >= 0 && (bestPos < 0 || p < bestPos) {
+				bestIdx, bestPos = i, p
+			}
+		}
+		if bestIdx < 0 {
+			break
+		}
+		k := keys[bestIdx]
+		b.WriteString(s[pos:bestPos])
+		b.WriteString(replVal(k))
+		if put != nil {
+			put[k]++
+		}
+		pos = bestPos + len(k)
+	}
+	if pos == 0 {
+		return s
+	}
+	b.WriteString(s[pos:])
+	return b.String()
 }
 
 // foldStandIn says a made-up key of kind is a stand-in of lowercase
@@ -355,33 +417,59 @@ func shapeTail(s string) int {
 	if len(shapes) == 0 || len(s) == 0 {
 		return 0
 	}
-	var lower string
+	maxLen := 0
+	for f := range shapes {
+		if len(f) > maxLen {
+			maxLen = len(f)
+		}
+	}
+	if maxLen <= 1 {
+		return 0
+	}
+	winStart := max(0, len(s)-2*maxLen)
+	win := s[winStart:]
+	var lowerWin string
 	hasLower := false
 	getLower := func() string {
 		if !hasLower {
-			lower, hasLower = lowerASCII(s), true
+			lowerWin, hasLower = lowerASCII(win), true
 		}
-		return lower
+		return lowerWin
 	}
-	whole := 0
+	type matchSpan struct{ start, end int }
+	var complete []matchSpan
 	for f, kind := range shapes {
-		var i int
+		src := win
 		if foldStandIn(kind) {
-			i = strings.LastIndex(getLower(), f)
-		} else {
-			i = strings.LastIndex(s, f)
+			src = getLower()
 		}
-		if i >= 0 {
-			whole = max(whole, i+len(f))
+		for off := 0; off < len(src); {
+			j := strings.Index(src[off:], f)
+			if j < 0 {
+				break
+			}
+			a := winStart + off + j
+			complete = append(complete, matchSpan{a, a + len(f)})
+			off += j + 1
 		}
+	}
+	insideComplete := func(start int) bool {
+		for _, m := range complete {
+			if m.start < start && start < m.end {
+				return true
+			}
+		}
+		return false
 	}
 	best := 0
 	for f, kind := range shapes {
 		fold := foldStandIn(kind)
-		for k := min(len(f)-1, len(s)-whole); k > best; k-- {
-			if strings.HasSuffix(s, f[:k]) || fold && strings.HasSuffix(getLower(), f[:k]) {
-				best = k
-				break
+		for k := min(len(f)-1, len(s)); k > best; k-- {
+			if strings.HasSuffix(win, f[:k]) || fold && strings.HasSuffix(getLower(), f[:k]) {
+				if !insideComplete(len(s) - k) {
+					best = k
+					break
+				}
 			}
 		}
 	}

@@ -48,12 +48,26 @@ const (
 // start of a placeholder: each one's tail by which text it is a piece of.
 type held struct {
 	ctx       string
-	tails     map[string]string // by text
-	text      map[string]string // the text of each path a tail was cut from
-	cuts      map[string]string // by path: what is left without the tail, put back
-	full      []byte            // the event as it is
+	tails     map[string]string         // by text
+	text      map[string]string         // the text of each path a tail was cut from
+	cuts      map[string]string         // by path: what is left without the tail, put back
+	cutPut    map[string]map[string]int // by path: counts for the cut branch
+	fullPut   map[string]map[string]int // by path: counts for the full branch
+	full      []byte                    // the event as it is
 	pre, post []byte
 	data      []byte // the event's JSON, put back
+}
+
+func (rw *Writer) commitHeld(h *held, on map[string]bool) {
+	for path, t := range h.text {
+		src := h.fullPut[path]
+		if on[t] {
+			src = h.cutPut[path]
+		}
+		for p, n := range src {
+			rw.count()[p] += n
+		}
+	}
 }
 
 // out is the held event as it goes out ahead of the next one: cut where
@@ -230,6 +244,7 @@ func (rw *Writer) Finish() {
 		rw.w.Write(restoreJSON(rw.buf.Bytes(), rw.count(), &rw.missed))
 	case stream:
 		if rw.pending != nil {
+			rw.commitHeld(rw.pending, nil)
 			rw.w.Write(rw.pending.full)
 			rw.pending = nil
 		}
@@ -297,6 +312,7 @@ func (rw *Writer) event(ev []byte) error {
 				on[t] = true
 			}
 		}
+		rw.commitHeld(p, on)
 		if _, err := rw.w.Write(p.out(on)); err != nil {
 			return err
 		}
@@ -307,6 +323,7 @@ func (rw *Writer) event(ev []byte) error {
 		typ = name
 	}
 	var tails, text, cuts map[string]string
+	var cutPut, fullPut map[string]map[string]int
 	var keys []string // where values were put back (putback.go)
 	var touched []string
 	restored, _ := walk(data, func(path, key, s string) string {
@@ -338,18 +355,29 @@ func (rw *Writer) event(ev []byte) error {
 				if t, _, more := texts.of(path); more && tails[t] == "" {
 					if tails == nil {
 						tails, text, cuts = map[string]string{}, map[string]string{}, map[string]string{}
+						cutPut, fullPut = map[string]map[string]int{}, map[string]map[string]int{}
 					}
 					tails[t] = s[len(s)-n:]
 					text[path] = t
-					follow, backs = restoreNoting(s[:len(s)-n], esc, nil, nil, true)
+					cp := map[string]int{}
+					follow, backs = restoreNoting(s[:len(s)-n], esc, cp, nil, true)
 					cuts[path], cut = follow, true
+					if len(cp) > 0 {
+						cutPut[path] = cp
+					}
 				}
 			}
 		}
-		// counted here only: cut is s again without its tail, and
-		// whichever of the two goes out, the places are these
-		out, outBacks := restoreNoting(s, esc, rw.count(), nil, true)
-		if !cut {
+		var out string
+		var outBacks []putBack
+		if cut {
+			fp := map[string]int{}
+			out, outBacks = restoreNoting(s, esc, fp, nil, true)
+			if len(fp) > 0 {
+				fullPut[path] = fp
+			}
+		} else {
+			out, outBacks = restoreNoting(s, esc, rw.count(), nil, true)
 			follow, backs = out, outBacks
 		}
 		if piece && s != "" {
@@ -370,7 +398,7 @@ func (rw *Writer) event(ev []byte) error {
 	}
 	// pre, post and what was put back may be ev's own bytes, which are
 	// the buffer's until the next write
-	rw.pending = &held{ctx: ctxOf(), tails: tails, text: text, cuts: cuts, full: full,
+	rw.pending = &held{ctx: ctxOf(), tails: tails, text: text, cuts: cuts, cutPut: cutPut, fullPut: fullPut, full: full,
 		pre: bytes.Clone(pre), post: bytes.Clone(post), data: bytes.Clone(restored)}
 	return nil
 }
@@ -476,6 +504,7 @@ func holding() bool {
 func (rw *Writer) release() error {
 	if p := rw.pending; p != nil {
 		rw.pending = nil
+		rw.commitHeld(p, nil)
 		_, err := rw.w.Write(p.full)
 		return err
 	}
