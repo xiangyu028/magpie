@@ -147,6 +147,16 @@ func TestPlaceholderNoteNotOnClientPaths(t *testing.T) {
 	if !notesPlaceholders(provider.Provider{ID: "c", Account: &provider.Account{Agent: "copilot"}}, provider.Chat, plain) {
 		t.Error("another sign-in isn't told")
 	}
+	remote := provider.Provider{ID: "gcp", Preset: provider.RemoteMagpiePreset}
+	if notesPlaceholders(remote, provider.Anthropic, []byte(`{"model":"claude/claude-opus-4-6"}`)) {
+		t.Error("remote magpie claude route should not inject placeholderNote")
+	}
+	if notesPlaceholders(remote, provider.Responses, []byte(`{"model":"codex/gpt-5"}`)) {
+		t.Error("remote magpie codex route should not inject placeholderNote")
+	}
+	if !notesPlaceholders(remote, provider.Anthropic, []byte(`{"model":"deepseek/deepseek-flash"}`)) {
+		t.Error("remote magpie non-claude route should still inject placeholderNote")
+	}
 }
 
 // Through the gateway: a request masking changed is told, on every later

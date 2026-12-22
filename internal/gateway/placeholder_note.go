@@ -46,6 +46,11 @@ func notesPlaceholders(p provider.Provider, from provider.Protocol, body []byte)
 	if p.Account != nil && (p.Account.Agent == "claude" || p.Account.Agent == "codex") {
 		return false
 	}
+	if p.IsRemoteMagpie() {
+		if m := strings.ToLower(topView(body, "model").String()); strings.Contains(m, "claude") || strings.Contains(m, "codex") {
+			return false
+		}
+	}
 	if from == provider.Responses && topView(body, "previous_response_id").String() != "" {
 		return false
 	}

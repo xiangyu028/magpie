@@ -6919,14 +6919,26 @@ func withContext(system string, msgs []Message) string {
 	return system
 }
 
+// withoutClaudeIdentity strips a leading Claude Code identity line when
+// present, because the 1P Claude Code process invoked with
+// --system-prompt-file prepends its own identity block automatically.
+func withoutClaudeIdentity(system string) string {
+	if rest, ok := cutOneOf(system, claudeCodeIdentities[:], "\n"); ok {
+		return strings.TrimLeft(rest, "\n")
+	}
+	return system
+}
+
 // leanSystem is a lean run's system prompt (ClaudeLeanPrompt): the
-// caller's instructions without the client Claude Code's billing line, as
+// caller's instructions without the client Claude Code's billing line
+// (and without its duplicate Claude Code identity line), as
 // renderClaudePrompt tells them to a run that keeps Claude Code's own,
 // with where its tools run (envNote) and its tool choice. Claude Code
 // still puts its billing line and its
 // identity line before it, and marks it for the cache itself.
 func leanSystem(req *Request) string {
-	return strings.TrimSpace(withContext(withoutBillingHeader(req.System), req.Messages) + envNote(req) + toolChoiceAsk(req))
+	sys := withoutClaudeIdentity(withoutBillingHeader(req.System))
+	return strings.TrimSpace(withContext(sys, req.Messages) + envNote(req) + toolChoiceAsk(req))
 }
 
 // historyChunk is how many messages of the history renderClaudePrompt puts

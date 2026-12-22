@@ -328,12 +328,14 @@ func TestClaudeCodeClientPromptIsNotSentTwice(t *testing.T) {
 	h.from = "127.0.0.1:51000"
 	leanSetting(t, false)
 
+	trimmedMain := strings.TrimLeft(main, "\n")
+	trimmedStyle := strings.TrimLeft(style, "\n")
 	lean := map[string]string{
-		"turn-sdk":      sdk + main,
-		"turn-cli":      cli + main,
-		"turn-appended": preset + main + appended,
-		"turn-style":    cli + style,
-		"turn-relayed":  sdk + main,
+		"turn-sdk":      trimmedMain,
+		"turn-cli":      trimmedMain,
+		"turn-appended": trimmedMain + appended,
+		"turn-style":    trimmedStyle,
+		"turn-relayed":  trimmedMain,
 	}
 	h.post(body("turn-sdk", sdk, main), "User-Agent", sdkUA)
 	h.post(body("turn-cli", cli, main), "User-Agent", cliUA)
