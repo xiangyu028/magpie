@@ -114,6 +114,29 @@ func TestIPGoesAsAPublicIPName(t *testing.T) {
 	}
 }
 
+var privateStandInRe = regexp.MustCompile(`^private-ip-[a-z]{8}$`)
+
+// A 10.0.0.0/8 private address goes as a private-ip- name and restores cleanly.
+func TestPrivate10IPGoesAsAPrivateIPName(t *testing.T) {
+	Forget()
+	t.Cleanup(Forget)
+	const ip = "10.37.88.67"
+	o := Options{Personal: true, Kinds: map[string]bool{"ip": true}}
+	msg := "devbox（" + ip + "）上 botmux 的配置"
+	out, n := Mask(msg, o)
+	f := strings.TrimSuffix(strings.TrimPrefix(out, "devbox（"), "）上 botmux 的配置")
+	if n != 1 || strings.Contains(out, ip) || !privateStandInRe.MatchString(f) {
+		t.Fatalf("sent %q (address %q), want private-ip- name", out, f)
+	}
+	if back := Restore(out, false); back != msg {
+		t.Errorf("put back as %q, want %q", back, msg)
+	}
+	call := `{"command":"ssh root@` + f + ` 'ls'"}`
+	if back := Restore(call, true); back != strings.Replace(call, f, ip, 1) {
+		t.Errorf("tool call put back as %s", back)
+	}
+}
+
 // An IPv6 address goes as a public-ip- name too, and comes back, in a
 // URL's brackets as well.
 func TestIPv6GoesAsAPublicIPName(t *testing.T) {

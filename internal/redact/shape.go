@@ -589,11 +589,13 @@ func standInOf(v string) string {
 // every turn while magpie runs, and two addresses never share one; it is
 // put back only as a whole name (wholeAddr).
 
-// ipStandInHead starts every address's stand-in, and ipStandInLen
-// letters follow it.
+// ipStandInHead starts every public address's stand-in, privateIPStandInHead
+// starts a masked private address's (10.0.0.0/8), and ipStandInLen letters
+// follow it.
 const (
-	ipStandInHead = "public-ip-"
-	ipStandInLen  = 8
+	ipStandInHead        = "public-ip-"
+	privateIPStandInHead = "private-ip-"
+	ipStandInLen         = 8
 )
 
 // ipStandIns are the stand-ins the address v may go as, in the order
@@ -604,15 +606,20 @@ func ipStandIns(v string) (at func(i int) string, n int, ok bool) {
 	if err != nil {
 		return nil, 0, false
 	}
+	a = a.Unmap()
+	head := ipStandInHead
+	if a.IsPrivate() {
+		head = privateIPStandInHead
+	}
 	k := key()
 	return func(i int) string {
 		h := hmac.New(sha256.New, k)
-		h.Write([]byte("ip\x00" + a.Unmap().String()))
+		h.Write([]byte("ip\x00" + a.String()))
 		var c [8]byte
 		binary.BigEndian.PutUint64(c[:], uint64(i))
 		h.Write(c[:])
 		sum := h.Sum(nil)
-		out := []byte(ipStandInHead)
+		out := []byte(head)
 		for j := 0; j < ipStandInLen; j++ {
 			out = append(out, 'a'+sum[j]%26)
 		}

@@ -557,9 +557,13 @@ var resolvers = map[string]bool{
 	"2606:4700:4700::1111": true, "2606:4700:4700::1001": true,
 }
 
+// private10 is RFC 1918 10.0.0.0/8 (internal corporate networks and devboxes),
+// masked alongside public IPs.
+var private10 = netip.MustParsePrefix("10.0.0.0/8")
+
 func publicIP(a netip.Addr) bool {
 	a = a.Unmap()
-	if !a.IsValid() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsMulticast() || a.IsUnspecified() ||
+	if !a.IsValid() || (a.IsPrivate() && !private10.Contains(a)) || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsMulticast() || a.IsUnspecified() ||
 		a.IsLinkLocalMulticast() || a.IsInterfaceLocalMulticast() || resolvers[a.String()] {
 		return false
 	}

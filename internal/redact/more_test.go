@@ -75,7 +75,8 @@ func TestMoreKinds(t *testing.T) {
 		{in: "connect to 34.117.59.81:443", gone: []find{{"34.117.59.81", "IP"}}, kept: []string{":443"}},
 		{in: "curl http://52.95.110.1/health", gone: []find{{"52.95.110.1", "IP"}}, kept: []string{"http://", "/health"}},
 		{in: "my ip is 2a03:2880:f12f:83:face:b00c::25de.", gone: []find{{"2a03:2880:f12f:83:face:b00c::25de", "IP"}}},
-		{in: "X-Forwarded-For: 61.135.169.121, 10.0.0.2", gone: []find{{"61.135.169.121", "IP"}}, kept: []string{"10.0.0.2"}},
+		{in: "X-Forwarded-For: 61.135.169.121, 10.0.0.2, 192.168.1.2", gone: []find{{"61.135.169.121", "IP"}, {"10.0.0.2", "IP"}}, kept: []string{"192.168.1.2"}},
+		{in: "devbox（10.37.88.67）上 botmux 的配置", gone: []find{{"10.37.88.67", "IP"}}},
 		// buckets: the name, not the key
 		{in: "aws s3 cp s3://acme-prod-logs/2024/01/a.gz .", gone: []find{{"acme-prod-logs", "BUCKET"}}, kept: []string{"s3://", "/2024/01/a.gz"}},
 		{in: "gs://rina-ml-data/train.jsonl", gone: []find{{"rina-ml-data", "BUCKET"}}},
@@ -156,8 +157,8 @@ func TestMoreKindsLeaveAlone(t *testing.T) {
 		"hostname = socket.gethostname()", "hostname: str", "hostname = os.hostname", `hostname: "localhost",`,
 		"user = request.user", "user: User", "User: continue", "User: thanks", "username: string", "User guide",
 		"user: str = None", "  User ${USER}",
-		// IPs: private, loopback, CGNAT, docs, resolvers, versions, OIDs
-		"10.1.2.3", "192.168.1.10", "127.0.0.1", "169.254.169.254", "100.64.0.1", "172.16.5.4", "192.0.2.1", "198.51.100.7", "203.0.113.9",
+		// IPs: private (except 10.0.0.0/8), loopback, CGNAT, docs, resolvers, versions, OIDs
+		"192.168.1.10", "127.0.0.1", "169.254.169.254", "100.64.0.1", "172.16.5.4", "192.0.2.1", "198.51.100.7", "203.0.113.9",
 		"8.8.8.8", "1.1.1.1", "version 1.2.3.4", "Chrome/120.0.6099.109", "v1.2.3.4", "1.2.3.4.5", "OID 1.3.6.1.4.1", "==2.31.0.1",
 		"node-18.17.1.1", "2001:db8::1", "fe80::1", "::1", "fd00::5", "12:34:56", "dead:beef:cafe",
 		// buckets: examples, endpoints alone, the API's paths
