@@ -1394,6 +1394,9 @@ func Preview(s string, o Options) string {
 	put := tag
 	if o.Shape {
 		put = func(kind, v string) string {
+			if at, _, ok := personalStandIns(kind, v); ok {
+				return at(0)
+			}
 			name, k := splitName(v)
 			if f, ok := o.shapeOf(kind, k); ok {
 				return name + f

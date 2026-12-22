@@ -185,6 +185,9 @@ func shaped(kind, v string) string {
 }
 
 func (o Options) shaped(kind, v string) string {
+	if f, ok := personalStandIn(kind, v); ok {
+		return f
+	}
 	return shapedWith(o.shapeOf, kind, v)
 }
 
@@ -358,8 +361,14 @@ func replaceSortedExact(s string, keys []string, replVal func(string) string, pu
 }
 
 // foldStandIn says a made-up key of kind is a stand-in of lowercase
-// letters (standInOf, ipStandIns), found in any case.
-func foldStandIn(kind string) bool { return kind == "USERNAME" || kind == "IP" }
+// letters (standInOf, ipStandIns, personalStandIns), found in any case.
+func foldStandIn(kind string) bool {
+	if kind == "USERNAME" || kind == "IP" {
+		return true
+	}
+	_, ok := personalStandInHead[kind]
+	return ok
+}
 
 // wholeAddr says s[a:z], an address's stand-in, is a whole name: not
 // where a letter, a digit, '-' or '_' is against it, or a dot before it
@@ -660,6 +669,84 @@ func ipStandIn(v string) (string, bool) {
 	values[free] = v
 	kinds["IP"] = true
 	shapes[free] = "IP"
+	addKnown(free, v)
+	touch(free)
+	return free, true
+}
+
+// personalStandInHead maps built-in personal data kinds to lowercase
+// hyphenated stand-in prefixes used when Options.Shape is on, avoiding
+// {{KIND_…}} brace placeholders (matching public-ip- / private-ip- style).
+var personalStandInHead = map[string]string{
+	"PERSON":    "person-",
+	"EMAIL":     "email-",
+	"PHONE":     "phone-",
+	"ADDRESS":   "addr-",
+	"ACCOUNT":   "acct-",
+	"MAC":       "mac-",
+	"ID_CARD":   "idcard-",
+	"BANK_CARD": "card-",
+	"SSN":       "ssn-",
+	"PASSPORT":  "passport-",
+	"IBAN":      "iban-",
+	"BIRTHDAY":  "dob-",
+	"SERIAL":    "serial-",
+	"USCC":      "uscc-",
+	"HOSTNAME":  "host-",
+	"BUCKET":    "bucket-",
+}
+
+// personalStandIns returns deterministic candidate stand-ins (<prefix><8 letters>)
+// for a built-in personal kind when Options.Shape is enabled.
+func personalStandIns(kind, v string) (at func(i int) string, n int, ok bool) {
+	head, ok := personalStandInHead[kind]
+	if !ok {
+		return nil, 0, false
+	}
+	k := key()
+	return func(i int) string {
+		h := hmac.New(sha256.New, k)
+		h.Write([]byte("personal\x00" + kind + "\x00" + v))
+		var c [8]byte
+		binary.BigEndian.PutUint64(c[:], uint64(i))
+		h.Write(c[:])
+		sum := h.Sum(nil)
+		out := make([]byte, 0, len(head)+ipStandInLen)
+		out = append(out, head...)
+		for j := 0; j < ipStandInLen; j++ {
+			out = append(out, 'a'+sum[j]%26)
+		}
+		return string(out)
+	}, 8, true
+}
+
+func personalStandIn(kind, v string) (string, bool) {
+	at, n, ok := personalStandIns(kind, v)
+	if !ok {
+		return "", false
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	free := ""
+	for i := 0; i < n; i++ {
+		f := at(i)
+		have, taken := values[f]
+		if taken && have == v {
+			touch(f)
+			return f, true
+		}
+		if !taken && free == "" {
+			free = f
+		}
+	}
+	if free == "" {
+		return "", false
+	}
+	makeRoom()
+	v = strings.Clone(v)
+	values[free] = v
+	kinds[kind] = true
+	shapes[free] = kind
 	addKnown(free, v)
 	touch(free)
 	return free, true

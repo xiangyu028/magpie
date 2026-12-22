@@ -102,8 +102,35 @@ func TestShapeOnlyForKeys(t *testing.T) {
 		}
 	}
 	out, _ = Mask("write to rina.k@kowalczyk.pl", Options{Personal: true, Shape: true})
-	if !strings.Contains(out, "{{EMAIL_") {
+	if !strings.Contains(out, "email-") || strings.Contains(out, "{{") {
 		t.Fatalf("email: %q", out)
+	}
+	if back := Restore(out, false); back != "write to rina.k@kowalczyk.pl" {
+		t.Fatalf("email restore: %q", back)
+	}
+
+	// Model-detected PERSON, ADDRESS, ACCOUNT use brace-free stand-ins under Shape: true
+	// and restore case-insensitively.
+	m := func(texts []string) [][]Found {
+		res := make([][]Found, len(texts))
+		for i, s := range texts {
+			if p := strings.Index(s, "张三"); p >= 0 {
+				res[i] = append(res[i], Found{Start: p, End: p + len("张三"), Label: "private_person", Score: 0.99})
+			}
+			if p := strings.Index(s, "ACC998877"); p >= 0 {
+				res[i] = append(res[i], Found{Start: p, End: p + len("ACC998877"), Label: "account_number", Score: 0.99})
+			}
+		}
+		return res
+	}
+	maskedP, nP := Mask("群里张三提问，账号 ACC998877", Options{Personal: true, Shape: true, Model: m, NamesByModel: true})
+	if nP != 2 || !strings.Contains(maskedP, "person-") || !strings.Contains(maskedP, "acct-") || strings.Contains(maskedP, "{{") {
+		t.Fatalf("personal stand-ins: n=%d out=%q", nP, maskedP)
+	}
+	// Restore with capitalized stand-in (e.g. model capitalizes Person-...)
+	capMasked := strings.Replace(maskedP, "person-", "Person-", 1)
+	if back := Restore(capMasked, false); back != "群里张三提问，账号 ACC998877" {
+		t.Fatalf("case-folded personal restore: %q", back)
 	}
 }
 

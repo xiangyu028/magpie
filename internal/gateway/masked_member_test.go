@@ -27,7 +27,7 @@ import (
 func TestMaskedWholeReplyNamesMember(t *testing.T) {
 	const phone = "13800138000"
 	const ask = "复述这句话：我的手机号是 " + phone + "。"
-	placeholder := regexp.MustCompile(`\{\{[A-Z_]+_[a-z2-7]{8}\}\}`)
+	placeholder := regexp.MustCompile(`(?:\{\{[A-Z_]+_[a-z2-7]{8}\}\}|phone-[a-z]{8})`)
 	var leaked []string
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
