@@ -1234,6 +1234,18 @@ func isASCIIBytes(s string) bool {
 	return true
 }
 
+// hasCaseFold reports whether any rune in s has a distinct Unicode case fold.
+// Pure CJK, digit or punctuation words have none, so strings.Index is exact
+// and orders of magnitude faster than compiling/running (?i) regexps.
+func hasCaseFold(s string) bool {
+	for _, r := range s {
+		if unicode.SimpleFold(r) != r {
+			return true
+		}
+	}
+	return false
+}
+
 // hasCrossScriptASCIIFold reports whether ASCII w contains 'k'/'K' (folds to
 // Kelvin sign U+212A) or 's'/'S' (folds to Latin small letter long s U+017F)
 // under Unicode simple case folding used by Go's RE2 (?i).
@@ -1455,7 +1467,7 @@ func mask(raw string, o Options, put func(kind, v string) string, escaped bool) 
 		var lowerW []byte
 		var anyRe *regexp.Regexp
 		useASCIIFold := false
-		if o.WordsAnyCase {
+		if o.WordsAnyCase && hasCaseFold(w) {
 			if isASCIIBytes(w) {
 				if !hasCrossScriptASCIIFold(w) {
 					useASCIIFold = true

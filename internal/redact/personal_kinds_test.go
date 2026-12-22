@@ -89,3 +89,28 @@ func TestModelPersonalKindsIndividuallyToggleable(t *testing.T) {
 		t.Fatalf("expected address default-on to mask 杭州市西湖区, got %q", out)
 	}
 }
+
+func TestCaselessWordFastPath(t *testing.T) {
+	if hasCaseFold("中国杭州浙江") {
+		t.Fatalf("expected pure CJK word to report hasCaseFold=false")
+	}
+	if !hasCaseFold("Café") || !hasCaseFold("Shanghai") {
+		t.Fatalf("expected cased words to report hasCaseFold=true")
+	}
+	in := "来自中国浙江杭州，shanghai and CAFÉ"
+	out, n := Mask(in, Options{
+		Words:        []string{"中国", "浙江", "杭州", "Shanghai", "café"},
+		WordsAnyCase: true,
+	})
+	if n != 5 {
+		t.Fatalf("expected 5 masked spans, got %d (%q)", n, out)
+	}
+	for _, raw := range []string{"中国", "浙江", "杭州", "shanghai", "CAFÉ"} {
+		if strings.Contains(out, raw) {
+			t.Fatalf("expected %q masked, got %q", raw, out)
+		}
+	}
+	if back := Restore(out, false); back != in {
+		t.Fatalf("round-trip mismatch:\n got: %q\nwant: %q", back, in)
+	}
+}
