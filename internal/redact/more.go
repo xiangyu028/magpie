@@ -40,6 +40,13 @@ type Category struct {
 // Categories are those of personal data the user can turn on or off, in
 // the order Settings lists them.
 var Categories = []Category{
+	{ID: "email", Kinds: []string{"EMAIL"}, On: true},
+	{ID: "phone", Kinds: []string{"PHONE"}, On: true},
+	{ID: "id_card", Kinds: []string{"ID_CARD"}, On: true},
+	{ID: "bank_card", Kinds: []string{"BANK_CARD"}, On: true},
+	{ID: "person", Kinds: []string{"PERSON"}, On: true},
+	{ID: "address", Kinds: []string{"ADDRESS"}, On: true},
+	{ID: "account", Kinds: []string{"ACCOUNT"}, On: true},
 	{ID: "ssn", Kinds: []string{"SSN"}, On: true},
 	{ID: "passport", Kinds: []string{"PASSPORT"}, On: true},
 	{ID: "iban", Kinds: []string{"IBAN"}, On: true},

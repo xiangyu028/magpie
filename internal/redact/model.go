@@ -43,10 +43,22 @@ var modelKinds = map[string]string{
 
 // modelCat is the category (Options.covers) of each kind the model finds.
 func modelCat(kind string) string {
-	if kind == "SECRET" {
+	switch kind {
+	case "SECRET":
 		return ""
+	case "PERSON":
+		return "person"
+	case "ADDRESS":
+		return "address"
+	case "PHONE":
+		return "phone"
+	case "EMAIL":
+		return "email"
+	case "ACCOUNT":
+		return "account"
+	default:
+		return catPersonal
 	}
-	return catPersonal
 }
 
 // modelSpans are o.found's spans for s that o covers, trimmed of the
@@ -105,7 +117,7 @@ func modelSpans(s string, o Options) []span {
 			out = append(out, linkKeys(s, a, b, f.Score)...)
 		}
 	}
-	if o.covers(catPersonal) {
+	if o.covers("person") {
 		var person []span
 		for _, f := range out {
 			if f.kind == "PERSON" {
@@ -319,7 +331,7 @@ func withModel(o Options, texts []string) Options {
 	if len(ask) == 0 {
 		return o
 	}
-	if o.Personal && o.NamesByModel {
+	if o.covers("person") && o.NamesByModel {
 		o.names = declaredChineseNames(ask)
 	}
 	o.found = make(map[string][]Found, len(ask))

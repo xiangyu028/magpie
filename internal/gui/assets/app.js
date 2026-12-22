@@ -21224,6 +21224,13 @@ function renderReplies(s, keep) {
 // holds the ids and the defaults to redact's). The ones in nearly every
 // coding request (the agent's folder, logs, configs) are off.
 const REDACT_KINDS = [
+  ["email", "Email addresses", "Addresses in text, logs and configs", true],
+  ["phone", "Phone numbers", "Mobile and telephone numbers", true],
+  ["id_card", "National ID numbers", "18-digit Chinese ID numbers with a valid checksum", true],
+  ["bank_card", "Bank card numbers", "13–19 digit card numbers passing Luhn check (can match long numeric IDs)", true],
+  ["person", "Personal names", "Names found by the local model or Chinese name rules", true],
+  ["address", "Street addresses", "Physical addresses found by the local model", true],
+  ["account", "Account numbers", "Account identifiers found by the local model", true],
   ["ssn", "Social Security numbers", "US SSNs, in the ranges that are given out", true],
   ["passport", "Passport numbers", "After the word passport, 护照 or パスポート", true],
   ["iban", "IBANs", "Bank account numbers whose checksum adds up", true],
